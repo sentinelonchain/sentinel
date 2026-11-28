@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Tag } from "lucide-react";
+import { useLabels } from "@/lib/labels";
 import { cn, ENTITY_LABEL, shortAddr } from "@/lib/format";
 import { explorerAddress, explorerTx } from "@/lib/chain/config";
 import type { EntityType, MoveType, WalletRef } from "@/lib/types";
@@ -21,10 +22,17 @@ export function EntityBadge({ entity }: { entity: EntityType }) {
 
 /** Address with optional label. Links to the wallet investigation page. */
 export function WalletCell({ wallet, link = true, className }: { wallet: WalletRef; link?: boolean; className?: string }) {
+  const { labelOf } = useLabels();
   if (!wallet.address) return <span className="text-muted">{wallet.label ?? "—"}</span>;
+  const mine = labelOf(wallet.address);
   const body = (
     <span className={cn("flex min-w-0 flex-col leading-tight", className)}>
-      {wallet.label ? (
+      {mine ? (
+        <>
+          <span className="flex items-center gap-1 truncate text-[13px] text-accent"><Tag className="size-3 shrink-0" />{mine}</span>
+          <span className="font-mono text-2xs text-subtle">{wallet.label ? `${wallet.label} · ` : ""}{shortAddr(wallet.address)}</span>
+        </>
+      ) : wallet.label ? (
         <>
           <span className="truncate text-[13px] text-fg">{wallet.label}</span>
           <span className="font-mono text-2xs text-subtle">{shortAddr(wallet.address)}</span>

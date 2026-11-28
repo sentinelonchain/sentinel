@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, ScanSearch, Share2, Star, TriangleAlert } from "lucide-react";
+import { ArrowRight, Check, ScanSearch, Share2, Star, Tag, TriangleAlert } from "lucide-react";
+import { useLabels } from "@/lib/labels";
 import { PageBody, PageHeader } from "@/components/app/app-shell";
 import { EntityBadge, ExplorerLink, TokenMark, TxLink, Value, WalletCell } from "@/components/app/cells";
 import { DataTable, Tabs } from "@/components/ui/data";
@@ -226,7 +227,35 @@ function WatchButton({ address, label }: { address: string; label?: string }) {
   );
 }
 
+function NicknameButton({ address }: { address: string }) {
+  const { labelOf, setLabel } = useLabels();
+  const current = labelOf(address);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  if (editing)
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setLabel(address, value);
+          setEditing(false);
+        }}
+        className="flex items-center gap-1.5"
+      >
+        <input autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. Dev wallet" maxLength={40} aria-label="Wallet nickname" className={cn(inputClass, "h-8 w-44 text-[13px]")} />
+        <Button type="submit" size="sm" variant="accent" aria-label="Save nickname"><Check className="size-3.5" /></Button>
+      </form>
+    );
+  return (
+    <Button size="sm" onClick={() => { setValue(current ?? ""); setEditing(true); }}>
+      <Tag className={cn("size-3.5", current && "text-accent")} /> {current ? current : "Nickname"}
+    </Button>
+  );
+}
+
 function WalletHeader({ profile: p }: { profile: WalletProfile }) {
+  const { labelOf } = useLabels();
+  const nick = labelOf(p.address);
   const stats: { label: string; value: ReactNode; sub?: ReactNode; tip?: string }[] = [
     {
       label: "Portfolio value",
@@ -253,7 +282,8 @@ function WalletHeader({ profile: p }: { profile: WalletProfile }) {
             <RiskBadge level={p.risk.level} />
             <SourceBadge />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">{p.label ?? shortAddr(p.address, 8, 6)}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{nick ?? p.label ?? shortAddr(p.address, 8, 6)}</h1>
+          {nick && <p className="text-2xs text-subtle">Your nickname{p.label ? ` · explorer label: ${p.label}` : ""}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="flex items-center gap-1">
               <span className="truncate font-mono text-xs text-muted">{p.address}</span>
@@ -263,6 +293,7 @@ function WalletHeader({ profile: p }: { profile: WalletProfile }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <NicknameButton address={p.address} />
           <WatchButton address={p.address} label={p.label} />
           <ButtonLink href={`/app/graph?q=${p.address}`} size="sm" variant="primary">
             <Share2 className="size-3.5" /> Open in graph

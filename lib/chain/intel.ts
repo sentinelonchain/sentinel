@@ -638,8 +638,13 @@ export async function getTokenRisk(address: string): Promise<TokenRiskReport | n
     const label = BURN.has(address) ? "Burn address" : nameOf(ad);
     return { address, label, pct: supply > 0 ? (amt / supply) * 100 : 0, entity: entityOf(ad), isContract: !!ad.is_contract };
   });
+  const now = Date.now();
   const pools = holders.filter((h) => h.entity === "dex").map((h) => ({ address: h.address, label: h.label ?? "Liquidity pool", pct: h.pct }));
-  const people = holders.filter((h) => !BURN.has(h.address) && h.entity !== "dex");
+  // Contracts that are not recognised pools (launchpad curves, LP lockers, vesting, multisigs) are
+  // reported separately instead of being counted as individual whales.
+  const otherContracts = holders.filter((h) => h.isContract && h.entity !== "dex" && !BURN.has(h.address) && h.address !== a);
+  const contractPct = otherContracts.reduce((s, h) => s + h.pct, 0);
+  const people = holders.filter((h) => !BURN.has(h.address) && h.entity !== "dex" && !h.isContract);
   const top10Pct = people.slice(0, 10).reduce((s, h) => s + h.pct, 0);
   const top50 = people.slice(0, 50).reduce((s, h) => s + h.pct, 0);
   const burnPct = holders.filter((h) => BURN.has(h.address)).reduce((s, h) => s + h.pct, 0);
@@ -648,8 +653,9 @@ export async function getTokenRisk(address: string): Promise<TokenRiskReport | n
     { bucket: "Top 10", pct: top10Pct },
     { bucket: "11–50", pct: Math.max(0, top50 - top10Pct) },
     { bucket: "Pools", pct: poolPct },
+    { bucket: "Contracts", pct: contractPct },
     { bucket: "Burned", pct: burnPct },
-    { bucket: "Rest", pct: Math.max(0, 100 - top50 - poolPct - burnPct) },
+    { bucket: "Rest", pct: Math.max(0, 100 - top50 - poolPct - contractPct - burnPct) },
   ].filter((d) => d.pct > 0.01);
 
   /* Contract */
@@ -699,7 +705,6 @@ export async function getTokenRisk(address: string): Promise<TokenRiskReport | n
 
   /* Trading activity: last 24 h of transfers, bucketed by hour */
   const transfers: Json[] = transfersR.status === "fulfilled" ? transfersR.value.items : [];
-  const now = Date.now();
   const buckets = Array.from({ length: 24 }, (_, i) => ({ t: new Date(Math.floor(now / 3600_000) * 3600_000 - (23 - i) * 3600_000).toISOString(), count: 0, volume: 0 }));
   let transfers24h = 0;
   for (const tr of transfers) {
@@ -714,6 +719,40 @@ export async function getTokenRisk(address: string): Promise<TokenRiskReport | n
     }
   }
 
+  /* Links between top holders, and 24 h buyers / sellers */
+  const holderSet = new Set(holders.slice(0, 50).map((h) => h.address));
+  const poolSet = new Set(pools.map((p) => p.address));
+  const linkMap = new Map<string, { a: string; b: string; count: number }>();
+  const buy = new Map<string, Json>();
+  const sell = new Map<string, Json>();
+  for (const tr of transfers) {
+    const f = addrOf(tr.from), to = addrOf(tr.to);
+    if (holderSet.has(f) && holderSet.has(to) && f !== to && !poolSet.has(f) && !poolSet.has(to)) {
+      const key = f < to ? `${f}|${to}` : `${to}|${f}`;
+      const l = linkMap.get(key) ?? { a: f < to ? f : to, b: f < to ? to : f, count: 0 };
+      l.count++;
+      linkMap.set(key, l);
+    }
+    if (now - Date.parse(tr.timestamp) > 24 * 3600_000) continue;
+    const fromPool = poolSet.has(f) || entityOf(tr.from) === "dex";
+    const toPool = poolSet.has(to) || entityOf(tr.to) === "dex";
+    if (fromPool === toPool) continue;
+    const who = fromPool ? tr.to : tr.from;
+    const addr = addrOf(who);
+    const m = fromPool ? buy : sell;
+    const amt = units(tr.total?.value ?? "0", tr.total?.decimals ?? token.decimals);
+    const cur = m.get(addr) ?? { address: addr, label: nameOf(who), amount: 0, trades: 0, last: tr.timestamp };
+    cur.amount += amt;
+    cur.trades++;
+    if (tr.timestamp > cur.last) cur.last = tr.timestamp;
+    m.set(addr, cur);
+  }
+  const rank = (m: Map<string, Json>) =>
+    [...m.values()]
+      .map((x) => ({ ...x, valueUsd: token.priceUsd === null ? null : x.amount * token.priceUsd }))
+      .sort((x, y) => y.amount - x.amount)
+      .slice(0, 8);
+
   /* Indicators */
   const L = (n: number): RiskLevel => LEVELS[Math.max(0, Math.min(3, n))];
   const indicators: TokenRiskReport["indicators"] = [];
@@ -721,10 +760,19 @@ export async function getTokenRisk(address: string): Promise<TokenRiskReport | n
     id: "concentration",
     label: "Holder concentration",
     level: top10Pct > 80 ? "critical" : top10Pct > 50 ? "high" : top10Pct > 30 ? "medium" : "low",
-    value: `Top 10 hold ${top10Pct.toFixed(1)}%`,
-    detail: "Share of supply held by the ten largest holders, excluding liquidity pools and burn addresses.",
+    value: `Top 10 wallets hold ${top10Pct.toFixed(1)}%`,
+    detail: "Share of supply held by the ten largest wallets. Liquidity pools, other contracts and burn addresses are counted separately.",
     why: "A few holders can move the price sharply by selling.",
   });
+  if (contractPct > 0.5)
+    indicators.push({
+      id: "contracts",
+      label: "Held by contracts",
+      level: contractPct > 60 ? "high" : contractPct > 30 ? "medium" : "low",
+      value: `${contractPct.toFixed(1)}% in ${otherContracts.length} contract${otherContracts.length === 1 ? "" : "s"}`,
+      detail: "Supply held by contracts that are not recognised DEX pools: often launchpad curves, liquidity locks or vesting contracts, but they can also be wallets controlled by the team.",
+      why: "Check what these contracts are. A lock or vesting contract is reassuring; an unverified contract controlled by the deployer is not.",
+    });
   if (token.holders !== null)
     indicators.push({
       id: "holders",
@@ -809,7 +857,7 @@ export async function getTokenRisk(address: string): Promise<TokenRiskReport | n
     score,
     level: levelFromScore(score),
     indicators,
-    holders: holders.slice(0, 20),
+    holders: holders.slice(0, 50),
     top10Pct,
     distribution,
     pools,
@@ -817,6 +865,8 @@ export async function getTokenRisk(address: string): Promise<TokenRiskReport | n
     creator: { address: creatorAddr, txCount: creatorTx, createdAt, creationTx },
     transfers24h,
     trading: buckets,
+    links: [...linkMap.values()],
+    traders: { buyers: rank(buy), sellers: rank(sell), window: transfers.length },
   };
 }
 

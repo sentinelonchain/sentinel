@@ -207,6 +207,19 @@ export interface TokenRiskReport {
   };
   transfers24h: number;
   trading: { t: string; count: number; volume: number }[];
+  /** Transfers of this token between top holders, within the scanned transfers. */
+  links: { a: string; b: string; count: number }[];
+  /** Pool-based buys and sells in the last 24 h, per wallet. */
+  traders: { buyers: Trader[]; sellers: Trader[]; window: number };
+}
+
+export interface Trader {
+  address: string;
+  label?: string;
+  amount: number;
+  valueUsd: number | null;
+  trades: number;
+  last: string;
 }
 
 /* ---------- Workspace (stored in the browser) ---------- */

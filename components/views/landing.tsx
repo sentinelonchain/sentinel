@@ -54,6 +54,11 @@ export function LandingView() {
         <section className="relative overflow-hidden border-b border-line">
           <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_80%_70%_at_50%_0%,#0a1a14,transparent_70%)]" />
           <div className="relative mx-auto flex max-w-7xl flex-col items-center px-5 pt-20 text-center sm:px-8 sm:pt-24">
+            <Link href="/app/risk" className="mb-8 inline-flex items-center gap-2 rounded-full border border-accent/35 bg-accent/[0.06] py-1 pr-3 pl-1 text-xs text-fg transition-colors hover:bg-accent/[0.12]">
+              <span className="rounded-full bg-accent px-2 py-0.5 text-2xs font-semibold text-bg">New</span>
+              Shareable risk cards: post any token&apos;s risk check to X
+              <ArrowRight className="size-3 text-accent" />
+            </Link>
             <LogoMark glow className="size-20 sm:size-24" />
             <p className="mt-8 font-display text-xs font-medium tracking-[0.42em] text-muted sm:text-[13px]">MONITOR · TRACK · ANALYZE</p>
             <h1 className="mt-6 max-w-4xl text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.035em] text-fg sm:text-6xl lg:text-7xl">

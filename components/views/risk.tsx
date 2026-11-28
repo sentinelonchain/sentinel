@@ -11,6 +11,13 @@ import { Badge, Button, CopyButton, InfoTip, inputClass, Panel, RiskBadge, Sourc
 import { EmptyState, ErrorState, LoadingRows, Skeleton } from "@/components/ui/states";
 import { getTokenRisk, getTokens } from "@/lib/chain/intel";
 import { pushRecent } from "@/lib/store";
+import { ShareRiskCard } from "@/components/app/share-card";
+import { BubbleMap } from "@/components/app/bubble-map";
+import { DataTable } from "@/components/ui/data";
+import { Value } from "@/components/app/cells";
+import type { Trader } from "@/lib/types";
+import { SITE } from "@/lib/site";
+import { BadgeCheck, ShieldX } from "lucide-react";
 import { ADDRESS_RE, cn, formatAmount, formatDate, formatNumber, formatUsd, RISK_LABEL, shortAddr, timeAgo } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import type { RiskLevel, TokenRiskReport } from "@/lib/types";
@@ -180,12 +187,15 @@ function RiskReport({ contract }: { contract: string }) {
               <span className="text-sm text-muted">{t.symbol}</span>
               {r.contract.verified ? <Badge tone="success" dot>Verified source</Badge> : <Badge tone="danger" dot>Unverified source</Badge>}
             </div>
+            <OfficialStatus address={t.address} name={t.name} symbol={t.symbol} />
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted">
               <span className="flex items-center gap-1">{t.address}<CopyButton value={t.address} label="Copy contract" /></span>
               <ExplorerLink address={t.address} />
             </p>
           </div>
         </div>
+        <div className="flex flex-col items-end gap-3">
+        <ShareRiskCard report={r} />
         <dl className="flex flex-wrap gap-x-8 gap-y-2 text-[13px]">
           {[
             ["Price", t.priceUsd === null ? "No price" : formatUsd(t.priceUsd, { compact: false })],
@@ -200,6 +210,7 @@ function RiskReport({ contract }: { contract: string }) {
             </div>
           ))}
         </dl>
+        </div>
       </div>
 
       <p className="flex gap-2.5 rounded-lg border border-line bg-bg-2 px-4 py-3 text-xs leading-relaxed text-muted">
@@ -245,9 +256,17 @@ function RiskReport({ contract }: { contract: string }) {
         </Panel>
       </div>
 
+      {/* Bubble map + traders */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <Panel title={<>Holder bubble map <InfoTip content="Top 40 holders sized by share of supply. Red dashed lines join holders that sent this token to each other in recent transfers, a common sign of one person spreading supply across wallets." /></>} description="Hover a bubble to see its links · click to investigate" bodyClassName="overflow-hidden rounded-b-lg">
+          <BubbleMap report={r} />
+        </Panel>
+        <TopTraders report={r} />
+      </div>
+
       {/* Holders + contract */}
       <div className="grid gap-5 xl:grid-cols-2">
-        <Panel title={<>Top holders <InfoTip content="Largest holders by share of total supply. Pools and burn addresses are shown but excluded from the concentration figure." /></>} description={`Top 10 (excl. pools and burns) hold ${r.top10Pct.toFixed(1)}%`}>
+        <Panel title={<>Top holders <InfoTip content="Largest holders by share of total supply. Pools and burn addresses are shown but excluded from the concentration figure." /></>} description={`Top 10 wallets (excl. pools, contracts and burns) hold ${r.top10Pct.toFixed(1)}%`}>
           {r.distribution.length > 0 && (
             <>
               <div className="flex h-2 overflow-hidden border-b border-line-soft" aria-hidden>
@@ -267,12 +286,12 @@ function RiskReport({ contract }: { contract: string }) {
             <EmptyState title="No holders found" className="py-10" />
           ) : (
             <ol className="divide-y divide-line-soft">
-              {r.holders.map((h, i) => (
+              {r.holders.slice(0, 20).map((h, i) => (
                 <li key={h.address + i} className="grid grid-cols-[20px_minmax(0,1fr)_minmax(60px,120px)_60px] items-center gap-3 px-4 py-2.5">
                   <span className="tabular font-mono text-2xs text-subtle">{i + 1}</span>
                   <span className="flex min-w-0 items-center gap-2">
                     <WalletCell wallet={h} />
-                    {h.address === r.creator.address ? <Badge tone="warning">Creator</Badge> : h.entity !== "wallet" && <EntityBadge entity={h.entity} />}
+                    {h.address === r.creator.address ? <Badge tone="warning">Creator</Badge> : h.entity !== "wallet" ? <EntityBadge entity={h.entity} /> : h.isContract ? <Badge>Contract</Badge> : null}
                   </span>
                   <ShareBar pct={(h.pct / maxHolder) * 100} tone={h.address === r.creator.address ? "danger" : h.entity === "dex" ? "muted" : "accent"} />
                   <span className="tabular text-right text-xs">{h.pct < 0.01 ? "<0.01" : h.pct.toFixed(2)}%</span>
@@ -362,5 +381,66 @@ function RiskReport({ contract }: { contract: string }) {
         </Panel>
       </div>
     </PageBody>
+  );
+}
+
+/** Identity check: is this the official SENTINEL contract, or something using its name? */
+function OfficialStatus({ address, name, symbol }: { address: string; name: string; symbol: string }) {
+  const official = address.toLowerCase() === SITE.token.address.toLowerCase();
+  const lookalike = !official && /sentinel/i.test(`${name} ${symbol}`);
+  if (official)
+    return (
+      <div className="mt-3 flex max-w-xl items-start gap-2.5 rounded-lg border border-accent/35 bg-accent/[0.06] px-3.5 py-2.5">
+        <BadgeCheck className="mt-0.5 size-4 shrink-0 text-accent" />
+        <p className="text-xs leading-relaxed text-muted">
+          <span className="font-semibold text-accent">Official {SITE.token.ticker} contract.</span> This is the contract address published by the SENTINEL team on {SITE.xHandle} and this website. Its risk score is calculated exactly like every other token&apos;s.
+        </p>
+      </div>
+    );
+  if (lookalike)
+    return (
+      <div className="mt-3 flex max-w-xl items-start gap-2.5 rounded-lg border border-danger/40 bg-danger/[0.07] px-3.5 py-2.5">
+        <ShieldX className="mt-0.5 size-4 shrink-0 text-danger" />
+        <p className="text-xs leading-relaxed text-muted">
+          <span className="font-semibold text-danger">Not the official {SITE.token.ticker} token.</span> This contract uses the SENTINEL name but is not the address published by the team. The official contract is{" "}
+          <Link href={`/app/risk?contract=${SITE.token.address}`} className="font-mono text-fg underline decoration-line underline-offset-2">{SITE.token.address.slice(0, 10)}…{SITE.token.address.slice(-6)}</Link>.
+        </p>
+      </div>
+    );
+  return null;
+}
+
+function TopTraders({ report: r }: { report: TokenRiskReport }) {
+  const [side, setSide] = useState<"buyers" | "sellers">("buyers");
+  const rows = r.traders[side];
+  return (
+    <Panel
+      title={<>Top {side} · 24h <InfoTip content="Wallets that received this token from (bought) or sent it to (sold) a liquidity pool in the last 24 hours, within the latest transfers SENTINEL scanned." /></>}
+      description={`From the latest ${r.traders.window} transfers`}
+      actions={
+        <div role="radiogroup" aria-label="Side" className="inline-flex rounded-md border border-line bg-bg-2 p-0.5">
+          {(["buyers", "sellers"] as const).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={side === k} onClick={() => setSide(k)} className={cn("h-7 rounded-[5px] px-2.5 text-xs font-medium capitalize transition-colors", side === k ? (k === "buyers" ? "bg-success/15 text-success" : "bg-danger/15 text-danger") : "text-muted hover:text-fg")}>
+              {k}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <DataTable<Trader>
+        caption={`Top ${side}`}
+        rows={rows}
+        dense
+        rowKey={(x) => x.address}
+        initialSort={{ key: "amt", dir: "desc" }}
+        empty={<EmptyState title={`No pool ${side} in the last 24h`} description="No transfers to or from a recognised liquidity pool were found in recent activity." className="py-10" />}
+        columns={[
+          { key: "w", header: "Wallet", render: (x) => <WalletCell wallet={{ address: x.address, label: x.label, entity: "wallet" }} /> },
+          { key: "n", header: "Trades", align: "right", sortValue: (x) => x.trades, render: (x) => x.trades },
+          { key: "amt", header: "Amount", align: "right", sortValue: (x) => x.amount, render: (x) => <span className="flex flex-col items-end leading-tight"><span className={side === "buyers" ? "text-success" : "text-danger"}>{formatAmount(x.amount)}</span><Value usd={x.valueUsd} className="text-2xs text-subtle" /></span> },
+          { key: "last", header: "Last", align: "right", sortValue: (x) => x.last, render: (x) => <span className="font-mono text-xs text-muted">{timeAgo(x.last)}</span> },
+        ]}
+      />
+    </Panel>
   );
 }
