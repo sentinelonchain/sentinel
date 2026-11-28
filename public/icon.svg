@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#040706"/><g transform="translate(8 6) scale(.84)">
+<defs>
+ <linearGradient id="fa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C9FBE2"/><stop offset=".5" stop-color="#5EE6A6"/><stop offset="1" stop-color="#1E9E66"/></linearGradient>
+ <linearGradient id="fb" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0F6B45"/><stop offset="1" stop-color="#2FBF7F"/></linearGradient>
+ <linearGradient id="fc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FF5C4"/><stop offset="1" stop-color="#22A86C"/></linearGradient>
+ <radialGradient id="fg" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5EE6A6" stop-opacity=".45"/><stop offset="1" stop-color="#5EE6A6" stop-opacity="0"/></radialGradient>
+</defs>
+<!-- upper chevron: lit outer facet + shaded inner facet -->
+<polygon points="6,50 50,14 94,50 82,50 50,24 18,50" fill="url(#fa)"/>
+<polygon points="18,50 50,24 82,50 72,50 50,32 28,50" fill="url(#fb)" opacity=".85"/>
+<!-- lower chevron, offset outward at the tips -->
+<polygon points="12,56 50,87 88,56 100,56 50,97 0,56" fill="url(#fb)"/>
+<polygon points="12,56 24,56 50,77 76,56 88,56 50,87" fill="url(#fa)"/>
+<!-- iris -->
+<circle cx="50" cy="53" r="10.5" fill="none" stroke="url(#fc)" stroke-width="6.5"/>
+<circle cx="50" cy="53" r="3.2" fill="#050807"/>
+</g></svg>
